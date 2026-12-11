@@ -45,8 +45,8 @@ main_action() {
   [ -z "${SUMMARY_ONLY:-}" ] && SUMMARY_ONLY=0
 
   if [ "${SUMMARY_ONLY}" == "1" ]; then
-    log_debug "${SCRIPTS}/${ACTION} $* >(logger -t ngcpcfg --id=\"${NGCPCFG_PID}\") >/dev/null 2>&1"
-    "${SCRIPTS}/${ACTION}" "$@" >(logger -t ngcpcfg --id="${NGCPCFG_PID}") >/dev/null 2>&1 || rc=$?
+    log_debug "${SCRIPTS}/${ACTION} $* >/dev/null 2>&1"
+    "${SCRIPTS}/${ACTION}" "$@" >/dev/null 2>&1 || rc=$?
   else
     log_debug "${SCRIPTS}/${ACTION} $*"
     "${SCRIPTS}/${ACTION}" "$@" || rc=$?

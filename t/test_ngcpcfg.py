@@ -96,3 +96,19 @@ def test_fail_on_existing_dir_matching_output_filename(ngcpcfg, ngcpcfgcli):
     )
     assert re.search(regex, out.stderr)
     assert out.returncode == 1
+
+
+@pytest.mark.mt_67008
+def test_summary_only_build(ngcpcfgcli):
+    out = ngcpcfgcli(
+        "--summary-only",
+        "build",
+        env={
+            "TEMPLATE_POOL_BASE": "fixtures/apply_templates",
+        },
+    )
+    assert out.returncode == 0
+    assert "Successfully executed 'build'" in out.stdout
+    assert "Generating" not in out.stdout
+    output_file = os.path.join(out.env["OUTPUT_DIRECTORY"], "etc/fake.txt")
+    assert os.path.exists(output_file)
