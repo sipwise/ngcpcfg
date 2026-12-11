@@ -12,7 +12,9 @@ Usage: ngcpcfg cat [<option>...] [<config-type>...]
 Options:
   -?, --help      Print this help message.
 
-<config-type> is one of "constants", "config", "network" and "maintenance".
+<config-type> is one of "constants", "config", "network", "sites" and
+"maintenance".
+
 It shows the content of specified file(s) and their additional auxiliary
 file(s) in YAML format.
 
