@@ -7,6 +7,7 @@ helper/cat-yml              usr/share/ngcp-ngcpcfg/helper/
 helper/check-for-mysql      usr/share/ngcp-ngcpcfg/helper/
 helper/del-value            usr/share/ngcp-ngcpcfg/helper/
 helper/fileformat_version   usr/share/ngcp-ngcpcfg/helper/
+helper/progress             usr/share/ngcp-ngcpcfg/helper/
 helper/restore-permissions  usr/share/ngcp-ngcpcfg/helper/
 helper/set-value            usr/share/ngcp-ngcpcfg/helper/
 helper/sort-yml             usr/share/ngcp-ngcpcfg/helper/

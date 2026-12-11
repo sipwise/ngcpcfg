@@ -100,6 +100,12 @@ sub info {
     print "$prefix: @_\n";
 }
 
+# record for helper/progress, only printed when it runs the build
+sub progress {
+    return unless $ENV{NGCPCFG_PROGRESS};
+    print "ngcpcfg-progress @_\n";
+}
+
 sub debug {
     return unless $DEBUG;
     my $prefix = output_prefix();
@@ -213,6 +219,7 @@ sub process_input {
 
     try {
         process_template($tt, $config, $input, $output);
+        progress('step');
         info("Generating $output: OK");
     } catch ($e) {
         warn $e;
@@ -431,8 +438,11 @@ sub process {
     my $config = {};
     my $sites = {};
 
+    my $filelist = generate_iofiles() // [];
+    my $count = scalar @{$filelist};
     my $visible_jobs = $options{jobs} || 'unlimited';
-    info("Building configurations with $visible_jobs concurrent jobs");
+    info("Building $count configuration files with $visible_jobs concurrent jobs");
+    progress("total $count");
 
     if (-f $SITES_CONFIG) {
         if (-d $SITES_DIR && -l "$SITES_DIR/current") {
@@ -498,7 +508,7 @@ sub process {
     $rc = proc_pool_runner(sub {
         my $file = shift;
         process_input($tt, $config, $file);
-    }, generate_iofiles());
+    }, $filelist);
 
     return $rc;
 }

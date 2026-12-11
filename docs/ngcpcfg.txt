@@ -306,12 +306,20 @@ Ignore schema validation results for YAML files (syntax check is still performed
 
   **--summary-only** <action> [<further_options>]::
 
-Hide all the output except the last summary line.
+Hide all the output except the last summary line. The full output of the _apply_, _build_,
+_post-build_, _services_ and _push_ actions is appended to /var/log/ngcp/ngcpcfg-output.log.
 Useful for integration of ngcpcfg in other scripts/tools.
 
   **--validate** <action> [<further_options>]::
 
 Force schema validation for YAML files even if validation is disabled in config.
+
+  **--verbose** <action> [<further_options>]::
+
+Print the full output of the _apply_, _build_, _post-build_, _services_ and _push_ actions.
+By default these actions show one line per stage with its progress, plus errors and warnings,
+when stdout and stderr are terminals. The full output is then appended to
+/var/log/ngcp/ngcpcfg-output.log. Output to pipes and files is always the full output.
 
   **--version**::
 

@@ -31,9 +31,11 @@ exec_wrapper() {
   local msg=""
 
   if ${DRYRUN} ; then
+    log_progress step
     log_info "TEST MODE: Would execute action for ${service_file}${msg}"
     return 0
   fi
+  log_progress step
   log_info "Executing action for ${service_file}${msg}"
   if [[ -x "${service_file}" ]]; then
     log_debug "${service_file}${msg}"
@@ -105,11 +107,40 @@ execute() {
   done < "${SORTED_LIST}"
 }
 
+log_progress_services() {
+  local header='^The following services will ([a-z-]+):$'
+  local service='^ +([^ ]+)$'
+  local line action='' names=''
+
+  while IFS= read -r line ; do
+    if [[ "${line}" =~ ${header} ]] ; then
+      if [ -n "${names}" ] ; then
+        log_progress "services ${action}${names}"
+      fi
+      action="${BASH_REMATCH[1]}"
+      names=''
+    elif [[ -n "${action}" && "${line}" =~ ${service} ]] ; then
+      names+=" ${BASH_REMATCH[1]}"
+    fi
+  done <<< "$1"
+
+  if [ -n "${names}" ] ; then
+    log_progress "services ${action}${names}"
+  fi
+}
+
 services_flush_enqueued()
 {
   log_stage "Restarting services"
   log_info "Executing enqueued services actions"
-  ngcp-service --queue=default,policy-rc.d queue-show
+
+  local queue
+  queue="$(ngcp-service --queue=default,policy-rc.d queue-show)"
+  if [ -n "${queue}" ] ; then
+    printf -- "%s\n" "${queue}"
+    log_progress_services "${queue}"
+  fi
+
   ngcp-service --queue=default,policy-rc.d queue-run
 }
 
@@ -296,6 +327,7 @@ if [[ -s "${TMPFILE}" ]]; then
 
   log_debug "sort_service_list function"
   sort_service_list
+  log_progress total "$(wc -l <"${SORTED_LIST}")"
 
   if ! ${DRYRUN}; then
     services_start_queue

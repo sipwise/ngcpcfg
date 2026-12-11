@@ -1,2 +1,8 @@
 #!/bin/sh
+# queue-show prints FAKE_SERVICE_QUEUE, if set
+for arg in "$@"; do
+  if [ "${arg}" = queue-show ]; then
+    printf '%b' "${FAKE_SERVICE_QUEUE:-}"
+  fi
+done
 exit 0

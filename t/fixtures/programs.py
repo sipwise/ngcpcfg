@@ -1,3 +1,5 @@
+import os
+import pty
 import pytest
 from os import chown, getuid, getgid
 from pathlib import Path
@@ -58,6 +60,15 @@ def read_cfg(cfg_path, env):
     cfg = configparser.ConfigParser()
     cfg.read_string(stdout)
     return cfg
+
+
+def screen_text(text):
+    """Return what a terminal would show for the given output."""
+    lines = []
+    for line in text.split("\n"):
+        line = line.removesuffix("\r").replace("\x1b[K", "")
+        lines.append(line.split("\r")[-1])
+    return "\n".join(lines)
 
 
 def gen_cfg(cfg, ngcpctl_dir):
@@ -280,6 +291,55 @@ def ngcpcfgcli(ngcpcfg, *args):
 
 
 @pytest.fixture()
+def ngcpcfgcli_tty(ngcpcfg, *args):
+    """Execute ``ngcpcfg`` under a pseudo-terminal."""
+
+    def run(*args, env={}):
+        testenv, cfg = ngcpcfg({"DEBUG": "", "TERM": "xterm", **env})
+        testenv.setdefault(
+            "NGCPCFG_OUTPUT_LOG",
+            str(Path(testenv["RUN_DIR"]) / "ngcpcfg-output.log"),
+        )
+
+        if getuid() == 0:
+            fakeroot = []
+        else:
+            fakeroot = ["fakeroot"]
+        config = "{}/sbin/ngcpcfg".format(CODE)
+        master, slave = pty.openpty()
+        p = subprocess.Popen(
+            fakeroot + [config] + list(args),
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            env=testenv,
+        )
+        os.close(slave)
+        raw = b""
+        while True:
+            try:
+                data = os.read(master, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            raw += data
+        p.wait(timeout=30)
+        os.close(master)
+        stdout = screen_text(raw.decode())
+
+        # debug, only printed in logs in case of error
+        print("env:")
+        pprint.pprint(testenv)
+        print("stdout:")
+        print(stdout)
+
+        return ProcessResult(p.returncode, stdout, "", testenv, cfg)
+
+    return run
+
+
+@pytest.fixture()
 def helpercli(tmpdir, *args):
     """Execute a helper directly"""
     helper_base = "{}/helper/{}"
@@ -305,10 +365,12 @@ def helpercli(tmpdir, *args):
             fakeroot + [helper_base.format(CODE, helper)] + list(args),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            universal_newlines=True,
             env=testenv,
         )
-        stdout, stderr = p.communicate(timeout=30)
+        # decode ourselves, text mode would turn the progress "\r" into "\n"
+        stdout, stderr = (
+            data.decode() for data in p.communicate(timeout=30)
+        )
 
         # debug, only printed in logs in case of error
         print("env:")

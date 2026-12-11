@@ -7,6 +7,7 @@ BASH_SCRIPTS = \
 PERL_SCRIPTS = \
 	lib/NGCP/Template.pm \
 	helper/del-value \
+	helper/progress \
 	helper/set-value \
 	helper/sort-yml \
 	helper/sync-db \

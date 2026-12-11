@@ -46,6 +46,13 @@ log_stage() {
   log_info "==> $*"
 }
 
+# record for helper/progress, only printed when it runs the action
+log_progress() {
+  if [ -n "${NGCPCFG_PROGRESS:-}" ] ; then
+    printf -- "ngcpcfg-progress %s\n" "$*"
+  fi
+}
+
 log_warn() {
   log_only "Warning: $*"
   console_output "Warning: $*\n"

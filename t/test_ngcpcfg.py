@@ -109,16 +109,35 @@ def test_fail_on_existing_dir_matching_output_filename(ngcpcfg, ngcpcfgcli):
 
 
 @pytest.mark.mt_67008
-def test_summary_only_build(ngcpcfgcli):
+def test_summary_only_build(ngcpcfgcli, tmp_path):
+    (tmp_path / "output.log").write_text("previous run\n")
     out = ngcpcfgcli(
         "--summary-only",
         "build",
         env={
             "TEMPLATE_POOL_BASE": "fixtures/apply_templates",
+            "NGCPCFG_OUTPUT_LOG": str(tmp_path / "output.log"),
         },
     )
     assert out.returncode == 0
     assert "Successfully executed 'build'" in out.stdout
     assert "Generating" not in out.stdout
+    output_log = (tmp_path / "output.log").read_text()
+    assert output_log.startswith("previous run\n")
+    assert re.search(r"Generating .+/etc/fake.txt: OK", output_log)
     output_file = os.path.join(out.env["OUTPUT_DIRECTORY"], "etc/fake.txt")
     assert os.path.exists(output_file)
+
+
+@pytest.mark.mt_67007
+def test_summary_only_get_keeps_output_log(ngcpcfgcli, tmp_path):
+    output_log = tmp_path / "output.log"
+    output_log.write_text("build output\n")
+    out = ngcpcfgcli(
+        "--summary-only",
+        "get",
+        "database.dbhost",
+        env={"NGCPCFG_OUTPUT_LOG": str(output_log)},
+    )
+    assert out.returncode == 0
+    assert output_log.read_text() == "build output\n"

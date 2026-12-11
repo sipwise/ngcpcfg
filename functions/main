@@ -44,9 +44,30 @@ main_action() {
 
   [ -z "${SUMMARY_ONLY:-}" ] && SUMMARY_ONLY=0
 
+  # only these actions write the output log, other actions under
+  # --summary-only (e.g. a nested 'ngcpcfg get') send their output to /dev/null
+  local output_log=/dev/null
+  case "${ACTION}" in
+    apply|build|post-build|services|push)
+      output_log="${NGCPCFG_OUTPUT_LOG:-/var/log/ngcp/ngcpcfg-output.log}"
+      if ! { touch "${output_log}" && chmod 0600 "${output_log}"; } 2>/dev/null; then
+        output_log=/dev/null
+      fi
+      ;;
+  esac
+
+  local compact=false
+  if [ "${output_log}" != /dev/null ] && [ "${SUMMARY_ONLY}" == "0" ] \
+     && [ -z "${VERBOSE:-}" ] && [ -z "${DEBUG:-}" ] \
+     && [ -t 1 ] && [ -t 2 ] && [ "${TERM:-dumb}" != "dumb" ]; then
+    compact=true
+  fi
+
   if [ "${SUMMARY_ONLY}" == "1" ]; then
-    log_debug "${SCRIPTS}/${ACTION} $* >/dev/null 2>&1"
-    "${SCRIPTS}/${ACTION}" "$@" >/dev/null 2>&1 || rc=$?
+    log_debug "${SCRIPTS}/${ACTION} $* >>${output_log} 2>&1"
+    "${SCRIPTS}/${ACTION}" "$@" >>"${output_log}" 2>&1 || rc=$?
+  elif ${compact}; then
+    "${HELPER}/progress" "${output_log}" "${SCRIPTS}/${ACTION}" "$@" || rc=$?
   else
     log_debug "${SCRIPTS}/${ACTION} $*"
     "${SCRIPTS}/${ACTION}" "$@" || rc=$?

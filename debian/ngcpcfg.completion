@@ -139,7 +139,7 @@ _ngcpcfg()
     esac
 
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $( compgen -W '--debug --validate --version' -- "$cur" ) )
+        COMPREPLY=( $( compgen -W '--debug --validate --verbose --version' -- "$cur" ) )
     else
         if [[ $cword -eq 1 ]]; then
             local -a scripts=( help version )  # those options don't have separate ngcpcfg scripts

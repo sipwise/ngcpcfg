@@ -1,0 +1,283 @@
+#!/usr/bin/perl
+
+use v5.40;
+
+use File::Basename;
+use Time::HiRes qw(time);
+use Time::Piece;
+
+my $HNAME = $ENV{HNAME} // '';
+my $TIME_FORMAT = $ENV{TIME_FORMAT} // '';
+$TIME_FORMAT =~ s/^\+//;
+
+my ($log_file, @command) = @ARGV;
+if (not defined $log_file or not @command) {
+    die "Usage: $0 <log-file> <command> [<argument>...]\n";
+}
+
+my $action = basename($command[0]);
+my $columns = $ENV{COLUMNS}
+    || (split ' ', qx(stty size 2>/dev/null </dev/tty) // '')[1] || 80;
+
+my %totals = (errors => 0, warnings => 0);
+my $stage = new_stage('', undef);   # lines before the first stage line
+my $show_last_message_details = 0;   # plain lines still shown after an Error:/Warning: line
+my %reported_units;
+my $last_draw = 0;
+
+open my $log, '>>', $log_file or die "Cannot open $log_file: $!\n";
+$log->autoflush(1);
+STDOUT->autoflush(1);
+
+my $pid = open my $out, '-|';
+die "Cannot fork: $!\n" unless defined $pid;
+
+if ($pid == 0) {
+    open STDERR, '>&', \*STDOUT or die "Cannot redirect stderr: $!\n";
+    local $ENV{NGCPCFG_PROGRESS} = 1;
+    exec @command or die "Cannot execute $command[0]: $!\n";
+}
+
+# ctrl+c goes to the whole process group: the action stops as usual
+# keep reading until it is done
+local $SIG{INT} = 'IGNORE';
+local $SIG{QUIT} = 'IGNORE';
+
+while (my $line = <$out>) {
+    if ($line =~ /^ngcpcfg-progress (\w+) ?(.*)$/) {
+        handle_progress($1, $2);
+        next;
+    }
+
+    print {$log} $line;
+    chomp $line;
+    handle_line($line);
+}
+close $out;
+
+my $signal = $? & 127;
+my $rc = $signal ? 128 + $signal : $? >> 8;
+
+finish_stage($rc ? 'FAILED' : undef);
+
+if ($rc and not $stage->{errors} and not $stage->{warnings}
+        and not $stage->{repeated_failures}) {
+    print "$_\n" for @{$stage->{last_lines}};
+}
+print_result($rc);
+
+if ($signal) {
+    local $SIG{INT} = 'DEFAULT';
+    local $SIG{QUIT} = 'DEFAULT';
+    kill $signal, $$;
+}
+exit $rc;
+
+sub output_prefix {
+    return '' if $TIME_FORMAT eq '';
+
+    return localtime->strftime($TIME_FORMAT) . " $HNAME: ";
+}
+
+sub new_stage {
+    my ($prefix, $title) = @_;
+
+    return {
+        prefix => $prefix,
+        title => $title,
+        started => time,
+        count => 0,
+        total => undef,
+        errors => 0,
+        warnings => 0,
+        last_lines => [],
+        shown => 0,
+        services => 0,
+        repeated_failures => 0,
+    };
+}
+
+sub count_text {
+    my ($count, $word) = @_;
+
+    return $count == 1 ? "1 $word" : "$count ${word}s";
+}
+
+sub stage_line {
+    my ($result, $closing) = @_;
+
+    my @parts;
+    if ($closing and $stage->{title} eq 'Restarting services') {
+        push @parts, 'none' unless $stage->{services};
+    }
+
+    if (defined $stage->{total}) {
+        push @parts, "$stage->{count}/$stage->{total}";
+    } elsif ($stage->{count}) {
+        push @parts, $stage->{count};
+    }
+
+    push @parts, count_text($stage->{errors}, 'error')
+        if $stage->{errors} and not defined $result;
+    push @parts, count_text($stage->{warnings}, 'warning') if $stage->{warnings};
+    push @parts, $result if defined $result;
+
+    my $text = "$stage->{prefix}==> $stage->{title}";
+    $text .= ': ' . join(', ', @parts) if @parts;
+    $text .= sprintf ' (%ds)', time - $stage->{started};
+
+    return $text;
+}
+
+sub redraw_stage {
+    my $force = shift;
+
+    return unless defined $stage->{title};
+
+    my $now = time;
+    return if not $force and $now - $last_draw < 0.1;
+
+    my $text = substr(stage_line(), 0, $columns - 1);
+
+    print "\r\e[K$text";
+    $last_draw = $now;
+}
+
+sub print_message {
+    my $line = shift;
+
+    if (defined $stage->{title}) {
+        print "\r\e[K";
+        if (not $stage->{shown}) {
+            print "$stage->{prefix}==> $stage->{title}\n";
+            $stage->{shown} = 1;
+        }
+    }
+    print "$line\n";
+    redraw_stage(1);
+}
+
+sub finish_stage {
+    my $result = shift;
+
+    return unless defined $stage->{title};
+
+    print "\r\e[K", stage_line($result, 1), "\n";
+}
+
+sub print_service_list {
+    my ($action, @names) = @_;
+
+    my %labels = (
+        stop => 'Stopping',
+        start => 'Starting',
+        restart => 'Restarting',
+        reload => 'Reloading',
+    );
+    my $label = $labels{$action} // ucfirst $action;
+
+    my $line = "$stage->{prefix}$label: ";
+    my $indent = ' ' x length $line;
+    my ($first, @rest) = @names;
+    $line .= $first;
+    for my $name (@rest) {
+        if (length("$line, $name") >= $columns) {
+            print_message("$line,");
+            $line = $indent . $name;
+            next;
+        }
+        $line .= ", $name";
+    }
+    print_message($line);
+}
+
+sub print_result {
+    my $rc = shift;
+
+    my $prefix = output_prefix();
+    if ($rc == 0) {
+        my @counts;
+        push @counts, count_text($totals{errors}, 'error') if $totals{errors};
+        push @counts, count_text($totals{warnings}, 'warning') if $totals{warnings};
+        my $with = @counts ? ' with ' . join(' and ', @counts) : '';
+
+        print "${prefix}Successfully executed '$action' on '$HNAME'$with (full output: $log_file)\n";
+    } else {
+        print "${prefix}Error: Failed to call action '$action' on '$HNAME' (full output: $log_file)\n";
+    }
+}
+
+sub handle_progress {
+    my ($type, $value) = @_;
+
+    $show_last_message_details = 0;
+
+    if ($type eq 'total') {
+        $stage->{total} = $value;
+        redraw_stage();
+    } elsif ($type eq 'step') {
+        $stage->{count}++;
+        redraw_stage();
+    } elsif ($type eq 'services') {
+        my ($action, @names) = split ' ', $value;
+        return unless @names;
+
+        $stage->{services} += @names;
+        print_service_list($action, @names);
+    }
+}
+
+sub handle_line {
+    my $line = shift;
+
+    if ($line =~ /^(|.*?: )==> (.+)$/) {
+        finish_stage();
+        $stage = new_stage($1, $2);
+        $show_last_message_details = 0;
+        redraw_stage(1);
+        return;
+    }
+
+    # systemctl reports a unit that fails to restart again when sync-state
+    # tries to start it, show it once per node
+    if ($line =~ /^\s*Job for (\S+?)(?:\.\w+)? failed/) {
+        my $unit = $1;
+        my ($host) = $stage->{prefix} =~ /(\S+): $/;
+        $show_last_message_details = 0;
+
+        if ($reported_units{($host // '') . " $unit"}++) {
+            $stage->{repeated_failures}++;
+            return;
+        }
+        print_message($line =~ s/^\s+//r);
+        $stage->{errors}++;
+        $totals{errors}++;
+        return;
+    }
+
+    if ($line =~ /\bError:|FAILED/) {
+        print_message($line);
+        $stage->{errors}++;
+        $totals{errors}++;
+        $show_last_message_details = 10;
+        return;
+    }
+
+    if ($line =~ /\bWarning:/) {
+        print_message($line);
+        $stage->{warnings}++;
+        $totals{warnings}++;
+        $show_last_message_details = 10;
+        return;
+    }
+
+    if ($show_last_message_details) {
+        print_message($line);
+        $show_last_message_details--;
+        return;
+    }
+
+    push @{$stage->{last_lines}}, $line;
+    shift @{$stage->{last_lines}} if @{$stage->{last_lines}} > 3;
+    redraw_stage();
+}
