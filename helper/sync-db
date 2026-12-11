@@ -10,8 +10,6 @@ use Hash::Merge qw(merge);
 use DBI;
 use Capture::Tiny qw(capture);
 use Config::Tiny;
-use DateTime::TimeZone;
-use DateTime::TimeZone::Catalog;
 use List::Util qw(any none);
 
 # vars
@@ -442,12 +440,14 @@ sub do_sync_timezone_version {
     my $db_conn_type = shift;
     my $dbh = $db_conn->{$db_conn_type};
 
-    my $olson_tz_version = DateTime::TimeZone::Catalog::OlsonVersion();
-
-    unless ($olson_tz_version) {
-        print "Error: Could not fetch timezone catalog version\n";
+    my ($tzdata_version, undef, undef) = capture {
+        system('dpkg-query -f "\${Version}" -W tzdata');
+    };
+    unless ($tzdata_version) {
+        print "Error: Could not retrieve tzdata package version\n";
         return;
     }
+    chomp $tzdata_version;
 
     my $sql = '';
     try {
@@ -458,16 +458,25 @@ SELECT COALESCE(version,'')
 SQL
             or die "Cannot select from ngcp.timezone: $DBI::errstr\n";
 
-        if ($cur_tz_version eq $olson_tz_version) {
+        if ($cur_tz_version eq $tzdata_version) {
             return 1;
         }
 
-        my %links = DateTime::TimeZone->links;
+        # deprecated names are links to their current zone in the installed tzdata
+        my %links;
+        open(my $tzdata_zi, '<', '/usr/share/zoneinfo/tzdata.zi')
+            or die "Cannot open /usr/share/zoneinfo/tzdata.zi: $ERRNO\n";
+        while (my $line = <$tzdata_zi>) {
+            $links{$2} = $1 if $line =~ /^L (\S+) (\S+)$/;
+        }
+        close $tzdata_zi;
 
+        # links still in tzdata are valid names and stay
         my $ch_upd_timezone = $dbh->prepare(<<SQL)
-UPDATE billing.contacts
-   SET timezone = ?
- WHERE timezone = ?
+UPDATE billing.contacts c
+   SET c.timezone = ?
+ WHERE c.timezone = ?
+   AND NOT EXISTS (SELECT 1 FROM mysql.time_zone_name tz WHERE tz.Name = c.timezone)
 SQL
             or die "Cannot prepare sql: $DBI::errstr\n";
 
@@ -479,7 +488,7 @@ SQL
 
         $ch_upd_timezone->finish;
 
-        $dbh->do(<<SQL, undef, $olson_tz_version)
+        $dbh->do(<<SQL, undef, $tzdata_version)
 UPDATE ngcp.timezone SET version = ?
 SQL
             or die "Cannot update ngcp.timezone: $DBI::errstr\n";
