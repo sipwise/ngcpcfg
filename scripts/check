@@ -171,20 +171,19 @@ validate_config() {
     else
       local schema
 
-      case "${name}" in
-        sites.yml)
-          if ! [ -e "${f}" ]; then
-            continue
-          fi
+      # While we transition to single-site, sites.yml might not yet exist.
+      if [ "${name}" = 'sites.yml' ] && ! [ -e "${f}" ]; then
+        continue
+      fi
 
-          schema="${SCHEMAS}/${name}"
-          ;;
-        *)
-          schema="/usr/share/ngcp-cfg-schema/validate/${name}"
-          ;;
-      esac
-
-      if ! [ -f "${schema}" ] ; then
+      # Prefer schemas from cfg-schema, otherwise fallback to our own schemas.
+      # This is primarily for sites.yml, and can be removed once we have fully
+      # switched it to be handled by cfg-schemas.
+      schema="/usr/share/ngcp-cfg-schema/validate/${name}"
+      if ! [ -f "${schema}" ]; then
+        schema="${SCHEMAS}/${name}"
+      fi
+      if ! [ -f "${schema}" ]; then
         continue
       fi
 
