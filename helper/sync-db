@@ -78,7 +78,7 @@ sub get_current_site {
 }
 
 sub get_multi_site_data {
-    my $multi_site = $config->{sites_enable} // 'no' eq 'yes';
+    my $multi_site = ($config->{sites_enable} // 'no') eq 'yes';
 
     return unless $multi_site;
 
