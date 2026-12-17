@@ -217,7 +217,7 @@ validate_config() {
     log_info "yml configs were validated successfully"
   else
     if [ -n "${NO_VALIDATE:-}" ] ; then
-      log_info "DANGEROUS ZONE: invalid configs detected, continue anyway due to option '--no-validate'"
+      log_warn "DANGEROUS ZONE: invalid configs detected, continue anyway due to option '--no-validate'"
     else
       log_error "Aborted, please fix issue(s) above and repeat."
       exit 1
@@ -271,7 +271,7 @@ check_feature_licenses() {
     log_info "License check succeeded"
   else
     if [ -n "${NO_LICENSE_CHECK:-}" ] ; then
-      log_info "DANGEROUS ZONE: detected unlicensed features, continue anyway due to option '--no-license-check'"
+      log_warn "DANGEROUS ZONE: detected unlicensed features, continue anyway due to option '--no-license-check'"
     else
       log_error "Aborted, please fix issue(s) above and repeat."
       exit 1
