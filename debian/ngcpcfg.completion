@@ -18,7 +18,12 @@ _ngcpcfg()
             return
             ;;
         cat)
-            COMPREPLY=( $( compgen -W 'config network constants' -- "$cur" ) )
+            local file
+            for file in config constants maintenance network sites; do
+                if [[ "${file}" == "${cur}"* && -r /etc/ngcp-config/${file}.yml ]]; then
+                    COMPREPLY+=("${file}")
+                fi
+            done
             return
             ;;
         check)
