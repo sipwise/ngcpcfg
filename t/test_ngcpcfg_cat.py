@@ -37,6 +37,16 @@ def test_cat_action_missing_file(ngcpcfgcli):
 
 
 @pytest.mark.cat
+def test_cat_action_missing_sites(ngcpcfgcli, tmp_path):
+    out = ngcpcfgcli(
+        "cat", "sites", env={"SITES_CONFIG": str(tmp_path / "sites.yml"), "DEBUG": ""}
+    )
+    assert out.stderr == "Error: no readable configuration files found\n"
+    assert out.stdout == ""
+    assert out.returncode == 1
+
+
+@pytest.mark.cat
 def test_cat_action_config(ngcpcfgcli, tmpdir):
     out = ngcpcfgcli("cat", "config")
 

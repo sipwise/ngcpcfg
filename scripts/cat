@@ -88,7 +88,7 @@ if "${config_types[constants]}"; then
   configs_try+=("${CONSTANTS_CONFIG}")
 fi
 
-declare -a configs
+configs=()
 for f in "${configs_try[@]}"; do
   if [ -z "$f" ]; then
     continue
@@ -99,6 +99,11 @@ for f in "${configs_try[@]}"; do
 done
 
 # main script
+
+if (( ${#configs[@]} == 0 )); then
+  echo "Error: no readable configuration files found" >&2
+  exit 1
+fi
 
 exec "${HELPER}/cat-yml" "${configs[@]}"
 
