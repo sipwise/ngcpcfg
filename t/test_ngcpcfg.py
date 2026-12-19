@@ -86,6 +86,10 @@ def test_build_stage_lines(ngcpcfgcli):
     assert out.returncode == 0
     assert re.search(r"==> Checking configuration\n", out.stdout)
     assert re.search(r"==> Building configuration files\n", out.stdout)
+    assert re.search(r"==== ngcpcfg\[\d+\] build ====\n", out.stdout)
+    assert re.search(
+        r"==== ngcpcfg\[\d+\] build: exit 0 \(\d+s\) ====\n", out.stdout
+    )
 
 
 @pytest.mark.tt_17401
@@ -124,6 +128,16 @@ def test_summary_only_build(ngcpcfgcli, tmp_path):
     assert "Generating" not in out.stdout
     output_log = (tmp_path / "output.log").read_text()
     assert output_log.startswith("previous run\n")
+    assert "====" not in out.stdout
+    header = re.search(
+        r"==== ngcpcfg\[(\d+)\] --summary-only build ====\n", output_log
+    )
+    assert header
+    footer = (
+        r"==== ngcpcfg\[{}\] --summary-only build: "
+        r"exit 0 \(\d+s\) ====\n$"
+    )
+    assert re.search(footer.format(header.group(1)), output_log)
     assert re.search(r"Generating .+/etc/fake.txt: OK", output_log)
     output_file = os.path.join(out.env["OUTPUT_DIRECTORY"], "etc/fake.txt")
     assert os.path.exists(output_file)

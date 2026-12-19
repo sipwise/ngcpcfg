@@ -19,6 +19,14 @@ my $action = basename($command[0]);
 my $columns = $ENV{COLUMNS}
     || (split ' ', qx(stty size 2>/dev/null </dev/tty) // '')[1] || 80;
 
+# set by sbin/ngcpcfg, the header and footer show the command line
+my $title;
+if (defined $ENV{NGCPCFG_COMMAND}) {
+    $title = sprintf '%s[%s] %s',
+        $ENV{NGCPCFG_NAME}, $ENV{NGCPCFG_PID}, $ENV{NGCPCFG_COMMAND};
+}
+my $started = time;
+
 my %totals = (errors => 0, warnings => 0);
 my $stage = new_stage('', undef);   # lines before the first stage line
 my $show_last_message_details = 0;   # plain lines still shown after an Error:/Warning: line
@@ -28,6 +36,8 @@ my $last_draw = 0;
 open my $log, '>>', $log_file or die "Cannot open $log_file: $!\n";
 $log->autoflush(1);
 STDOUT->autoflush(1);
+
+print_header_footer("==== $title ====") if defined $title;
 
 my $pid = open my $out, '-|';
 die "Cannot fork: $!\n" unless defined $pid;
@@ -64,6 +74,9 @@ if ($rc and not $stage->{errors} and not $stage->{warnings}
         and not $stage->{repeated_failures}) {
     print "$_\n" for @{$stage->{last_lines}};
 }
+if (defined $title) {
+    print_header_footer(sprintf '==== %s: exit %d (%ds) ====', $title, $rc, time - $started);
+}
 print_result($rc);
 
 if ($signal) {
@@ -72,6 +85,13 @@ if ($signal) {
     kill $signal, $$;
 }
 exit $rc;
+
+sub print_header_footer {
+    my $line = output_prefix() . shift;
+
+    print "$line\n";
+    print {$log} "$line\n";
+}
 
 sub output_prefix {
     return '' if $TIME_FORMAT eq '';

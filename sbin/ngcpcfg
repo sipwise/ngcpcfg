@@ -117,6 +117,20 @@ export NGCPCFG_RUNNING=1
 NGCPCFG_NAME="$(basename "$0")"
 export NGCPCFG_NAME
 
+# a new run saves its arguments, quoted where needed, for the header and
+# footer; a re-run for a global option below (started by ngcpcfg) keeps them
+if [ "${NGCPCFG_PID:-}" != "${PPID}" ] ; then
+  NGCPCFG_COMMAND=''
+  for arg in "$@" ; do
+    if [[ "${arg}" =~ ^[[:alnum:]_./:=,@%+-]+$ ]] ; then
+      NGCPCFG_COMMAND+=" ${arg}"
+    else
+      NGCPCFG_COMMAND+=" ${arg@Q}"
+    fi
+  done
+  export NGCPCFG_COMMAND="${NGCPCFG_COMMAND# }"
+fi
+
 export NGCPCFG_PID=$$
 logger -t ngcpcfg --id="${NGCPCFG_PID}" -- "******************************************************"
 logger -t ngcpcfg --id="${NGCPCFG_PID}" -- "Running: $0 $*"

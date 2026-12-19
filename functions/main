@@ -37,6 +37,18 @@ set -o allexport
 set +o allexport
 
 ## functions {{{
+# header or footer, written to the output log under --summary-only
+print_header_footer() {
+  local output_log="$1"
+  local line="$2"
+
+  if [ "${SUMMARY_ONLY}" == "1" ]; then
+    console_output "${line}\n" >>"${output_log}"
+  else
+    console_output "${line}\n"
+  fi
+}
+
 main_action() {
   local rc=0
   ACTION="$1"
@@ -44,11 +56,14 @@ main_action() {
 
   [ -z "${SUMMARY_ONLY:-}" ] && SUMMARY_ONLY=0
 
-  # only these actions write the output log, other actions under
-  # --summary-only (e.g. a nested 'ngcpcfg get') send their output to /dev/null
+  # only these actions write the output log and the header and footer,
+  # other actions under --summary-only (e.g. a nested 'ngcpcfg get') send
+  # their output to /dev/null
   local output_log=/dev/null
+  local header_footer=false
   case "${ACTION}" in
     apply|build|post-build|services|push)
+      header_footer=true
       output_log="${NGCPCFG_OUTPUT_LOG:-/var/log/ngcp/ngcpcfg-output.log}"
       if ! { touch "${output_log}" && chmod 0600 "${output_log}"; } 2>/dev/null; then
         output_log=/dev/null
@@ -63,6 +78,16 @@ main_action() {
     compact=true
   fi
 
+  # helper/progress prints the header and footer itself in compact mode
+  if ${compact}; then
+    header_footer=false
+  fi
+  local title="${NGCPCFG_NAME}[${NGCPCFG_PID}] ${NGCPCFG_COMMAND}"
+  local started="${SECONDS}"
+  if ${header_footer}; then
+    print_header_footer "${output_log}" "==== ${title} ===="
+  fi
+
   if [ "${SUMMARY_ONLY}" == "1" ]; then
     log_debug "${SCRIPTS}/${ACTION} $* >>${output_log} 2>&1"
     "${SCRIPTS}/${ACTION}" "$@" >>"${output_log}" 2>&1 || rc=$?
@@ -71,6 +96,10 @@ main_action() {
   else
     log_debug "${SCRIPTS}/${ACTION} $*"
     "${SCRIPTS}/${ACTION}" "$@" || rc=$?
+  fi
+
+  if ${header_footer}; then
+    print_header_footer "${output_log}" "==== ${title}: exit ${rc} ($((SECONDS - started))s) ===="
   fi
 
   if [ "${rc}" == "0" ]; then

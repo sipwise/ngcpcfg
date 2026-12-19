@@ -325,6 +325,24 @@ def test_apply_compact(ngcpcfg, ngcpcfgcli_tty):
     assert out.returncode == 0
     assert "Generating" not in out.stdout
 
+    lines = screen_text(out.stdout).splitlines()
+    header = re.match(
+        r"^.* sp1: ==== ngcpcfg\[(\d+)\] "
+        r"apply 'whatever commit message' ====$",
+        lines[0],
+    )
+    assert header
+    footer = (
+        r"^.* sp1: ==== ngcpcfg\[{}\] apply 'whatever commit message': "
+        r"exit 0 \(\d+s\) ====$".format(header.group(1))
+    )
+    assert re.match(footer, lines[-2])
+    assert "Successfully executed 'apply'" in lines[-1]
+    with open(out.env["NGCPCFG_OUTPUT_LOG"]) as file:
+        log = file.read().splitlines()
+    assert log[0] == lines[0]
+    assert re.match(footer, log[-1])
+
     stages = [
         "Checking configuration",
         "Building configuration files: 1/1",
