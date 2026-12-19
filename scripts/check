@@ -334,6 +334,7 @@ else
   config_files="$*"
 fi
 
+log_stage "Checking configuration"
 check_branch
 
 check_origin

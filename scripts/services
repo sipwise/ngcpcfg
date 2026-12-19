@@ -107,12 +107,14 @@ execute() {
 
 services_flush_enqueued()
 {
+  log_stage "Restarting services"
   log_info "Executing enqueued services actions"
   ngcp-service --queue=default,policy-rc.d queue-show
   ngcp-service --queue=default,policy-rc.d queue-run
 }
 
 services_sync_state() {
+  log_stage "Synchronising service states"
   log_info "Synchronizing current with expected services state"
   ngcp-service sync-state
 }
@@ -129,6 +131,7 @@ systemd_daemon_reload_preset() {
   fi
 
   if [[ -d "/run/systemd/system" ]]; then
+    log_stage "Reloading systemd units"
     log_info "Reloading systemd daemon and preset all services"
 
     log_debug "systemd needs daemon-reload so the unit files loaded are in sync"
@@ -275,6 +278,7 @@ log_debug "OUTPUT_DIRECTORY=${OUTPUT_DIRECTORY}"
 CLEANUP_FILES+=("${TMPFILE}")
 
 
+log_stage "Running service actions"
 for dir in ${CONFIG_POOL} ; do
   is_absolute_path "${OUTPUT_DIRECTORY}${dir}" || continue
   if ! ${DRYRUN}; then

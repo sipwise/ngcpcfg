@@ -41,6 +41,11 @@ log_info_n() {
   console_output "$*"
 }
 
+# stage header, e.g. '==> Building configuration files'
+log_stage() {
+  log_info "==> $*"
+}
+
 log_warn() {
   log_only "Warning: $*"
   console_output "Warning: $*\n"

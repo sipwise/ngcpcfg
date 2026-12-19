@@ -78,6 +78,16 @@ def test_simple_build_template_pro(ngcpcfgcli):
     check_output(output_file, test_file)
 
 
+@pytest.mark.mt_67007
+def test_build_stage_lines(ngcpcfgcli):
+    out = ngcpcfgcli(
+        "build", env={"TEMPLATE_POOL_BASE": "fixtures/apply_templates"}
+    )
+    assert out.returncode == 0
+    assert re.search(r"==> Checking configuration\n", out.stdout)
+    assert re.search(r"==> Building configuration files\n", out.stdout)
+
+
 @pytest.mark.tt_17401
 def test_fail_on_existing_dir_matching_output_filename(ngcpcfg, ngcpcfgcli):
     output = "/etc/apt/apt.conf.d/71_no_recommended"

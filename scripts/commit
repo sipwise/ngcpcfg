@@ -25,6 +25,7 @@ fi
 # ensure that existing hooks are up2date
 hook_setup "${NGCPCTL_MAIN}/.git/hooks"
 
+log_stage "Committing changes"
 if [ -x "${NGCPCTL_MAIN}/.git/hooks/pre-commit" ] ; then
   "${NGCPCTL_MAIN}/.git/hooks/pre-commit"
 fi

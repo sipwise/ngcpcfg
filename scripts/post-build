@@ -24,6 +24,7 @@ timestamp_replacementchars=''
 cd "$NGCPCTL_MAIN"
 
 if [ -z "${NO_DB_SYNC:-}" ]; then
+  log_stage "Synchronising the database"
   declare -a configs
   configs+=("$NGCPCTL_CONFIG")
   configs+=("$CONSTANTS_CONFIG")

@@ -48,6 +48,7 @@ for f in ${NGCPCTL_CONFIG:-} ${NODE_CONFIG:-} ${PAIR_CONFIG:-} ${HOST_CONFIG:-} 
 done
 
 build_config_files() {
+  log_stage "Building configuration files"
   RUNNER="nice -n 19 ionice -c 3"
   local rc=0
 
