@@ -37,6 +37,26 @@ set -o allexport
 set +o allexport
 
 ## functions {{{
+# one run at a time of the actions that build, apply or distribute the
+# configuration, the ngcpcfg calls made by that run skip the lock
+lock_action() {
+  if [ -n "${NGCPCFG_LOCKED:-}" ] ; then
+    return 0
+  fi
+
+  local lock_file="${RUN_DIR}/ngcpcfg.lock"
+  exec 9<>"${lock_file}"
+  if ! flock -n 9 ; then
+    local running
+    running="$(cat "${lock_file}")"
+    log_error "${running:-another ngcpcfg run} is already running on '${HNAME}'"
+    exit 1
+  fi
+
+  printf '%s[%s] %s\n' "${NGCPCFG_NAME}" "${NGCPCFG_PID}" "$*" >"${lock_file}"
+  export NGCPCFG_LOCKED=1
+}
+
 # header or footer, written to the output log under --summary-only
 print_header_footer() {
   local output_log="$1"
@@ -88,14 +108,15 @@ main_action() {
     print_header_footer "${output_log}" "==== ${title} ===="
   fi
 
+  # 9>&-: the lock stays with ngcpcfg, not with processes the action leaves running
   if [ "${SUMMARY_ONLY}" == "1" ]; then
     log_debug "${SCRIPTS}/${ACTION} $* >>${output_log} 2>&1"
-    "${SCRIPTS}/${ACTION}" "$@" >>"${output_log}" 2>&1 || rc=$?
+    "${SCRIPTS}/${ACTION}" "$@" >>"${output_log}" 2>&1 9>&- || rc=$?
   elif ${compact}; then
-    "${HELPER}/progress" "${output_log}" "${SCRIPTS}/${ACTION}" "$@" || rc=$?
+    "${HELPER}/progress" "${output_log}" "${SCRIPTS}/${ACTION}" "$@" 9>&- || rc=$?
   else
     log_debug "${SCRIPTS}/${ACTION} $*"
-    "${SCRIPTS}/${ACTION}" "$@" || rc=$?
+    "${SCRIPTS}/${ACTION}" "$@" 9>&- || rc=$?
   fi
 
   if ${header_footer}; then

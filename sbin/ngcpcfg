@@ -185,14 +185,19 @@ case ${1:-} in
     ;;
   apply|\
   build|\
+  pull|\
+  push|\
+  push-parallel|\
+  services)
+    lock_action "$@"
+    ngcpcfg_update_perms
+    trap 'ngcpcfg_restore_perms' ERR EXIT
+    main_action "$@"
+    ;;
   clean|\
   commit|\
   encrypt|\
   post-build|\
-  pull|\
-  push|\
-  push-parallel|\
-  services|\
   patch)
     ngcpcfg_update_perms
     trap 'ngcpcfg_restore_perms' ERR EXIT

@@ -1,5 +1,6 @@
 #!/usr/bin/env py.test-3
 
+import fcntl
 import os
 import pytest
 import re
@@ -155,3 +156,53 @@ def test_summary_only_get_keeps_output_log(ngcpcfgcli, tmp_path):
     )
     assert out.returncode == 0
     assert output_log.read_text() == "build output\n"
+
+
+BUILD_ENV = {"TEMPLATE_POOL_BASE": "fixtures/apply_templates"}
+
+
+def hold_lock(run_dir, running):
+    lock = open(run_dir / "ngcpcfg.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    lock.write(running + "\n")
+    lock.flush()
+    return lock
+
+
+@pytest.mark.mt_67101
+def test_lock_rejects_second_run(ngcpcfgcli, tmp_path):
+    with hold_lock(tmp_path, "ngcpcfg[1234] apply foo"):
+        out = ngcpcfgcli("build", env={**BUILD_ENV, "RUN_DIR": str(tmp_path)})
+    assert out.returncode == 1
+    assert (
+        "Error: ngcpcfg[1234] apply foo is already running on 'sp1'"
+        in out.stderr
+    )
+    assert "Generating" not in out.stdout
+
+
+@pytest.mark.mt_67101
+def test_lock_skipped_for_nested_run(ngcpcfgcli, tmp_path):
+    env = {**BUILD_ENV, "RUN_DIR": str(tmp_path), "NGCPCFG_LOCKED": "1"}
+    with hold_lock(tmp_path, "ngcpcfg[1234] apply foo"):
+        out = ngcpcfgcli("build", env=env)
+    assert out.returncode == 0
+
+
+@pytest.mark.mt_67101
+def test_lock_not_used_by_get(ngcpcfgcli, tmp_path):
+    with hold_lock(tmp_path, "ngcpcfg[1234] apply foo"):
+        out = ngcpcfgcli(
+            "get", "database.dbhost", env={"RUN_DIR": str(tmp_path)}
+        )
+    assert out.returncode == 0
+
+
+@pytest.mark.mt_67101
+def test_lock_released_after_run(ngcpcfgcli, tmp_path):
+    out = ngcpcfgcli("build", env={**BUILD_ENV, "RUN_DIR": str(tmp_path)})
+    assert out.returncode == 0
+    lock_file = tmp_path / "ngcpcfg.lock"
+    assert re.match(r"^ngcpcfg\[\d+\] build\n$", lock_file.read_text())
+    with hold_lock(tmp_path, "ngcpcfg[1234] apply foo"):
+        pass
