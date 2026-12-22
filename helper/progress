@@ -3,6 +3,7 @@
 use v5.40;
 
 use File::Basename;
+use IO::Select;
 use Time::HiRes qw(time);
 use Time::Piece;
 
@@ -32,6 +33,7 @@ my $stage = new_stage('', undef);   # lines before the first stage line
 my $show_last_message_details = 0;   # plain lines still shown after an Error:/Warning: line
 my %reported_units;
 my $last_draw = 0;
+my $last_output_time = time;
 
 open my $log, '>>', $log_file or die "Cannot open $log_file: $!\n";
 $log->autoflush(1);
@@ -53,16 +55,24 @@ if ($pid == 0) {
 local $SIG{INT} = 'IGNORE';
 local $SIG{QUIT} = 'IGNORE';
 
-while (my $line = <$out>) {
-    if ($line =~ /^ngcpcfg-progress (\w+) ?(.*)$/) {
-        handle_progress($1, $2);
+my $select = IO::Select->new($out);
+my $buffer = '';
+while (1) {
+    # show what's slow restarting after 30 seconds
+    if (not $select->can_read(0.5)) {
+        if (time - $last_output_time >= 30) {
+            $stage->{waiting} = get_waiting_command();
+        }
+        redraw_stage(1);
         next;
     }
+    last unless sysread $out, $buffer, 4096, length $buffer;
 
-    print {$log} $line;
-    chomp $line;
-    handle_line($line);
+    while ($buffer =~ s/^(.*\n)//) {
+        handle_output($1);
+    }
 }
+handle_output($buffer) if length $buffer;
 close $out;
 
 my $signal = $? & 127;
@@ -144,7 +154,11 @@ sub stage_line {
 
     my $text = "$stage->{prefix}==> $stage->{title}";
     $text .= ': ' . join(', ', @parts) if @parts;
-    $text .= sprintf ' (%ds)', time - $stage->{started};
+    my $time = sprintf '%ds', time - $stage->{started};
+    if (defined $stage->{waiting} and not $closing) {
+        $time .= ", waiting for: $stage->{waiting}";
+    }
+    $text .= " ($time)";
 
     return $text;
 }
@@ -225,6 +239,38 @@ sub print_result {
     } else {
         print "${prefix}Error: Failed to call action '$action' on '$HNAME' (full output: $log_file)\n";
     }
+}
+
+sub handle_output {
+    my $line = shift;
+
+    $last_output_time = time;
+    $stage->{waiting} = undef;
+
+    if ($line =~ /^ngcpcfg-progress (\w+) ?(.*)$/) {
+        handle_progress($1, $2);
+        return;
+    }
+
+    print {$log} $line;
+    chomp $line;
+    handle_line($line);
+}
+
+sub get_waiting_command {
+    my $current = $pid;
+    while (open my $fh, '<', "/proc/$current/task/$current/children") {
+        my ($child) = split ' ', <$fh> // '';
+        last unless $child;
+        $current = $child;
+    }
+    return if $current == $pid;
+
+    open my $fh, '<', "/proc/$current/cmdline" or return;
+    my $cmdline = do { local $/ = undef; <$fh> };
+    return unless $cmdline;
+
+    return join ' ', split /\0/, $cmdline;
 }
 
 sub handle_progress {
