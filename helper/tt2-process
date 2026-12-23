@@ -433,6 +433,30 @@ sub merge_yml {
     return $config;
 }
 
+sub get_sites()
+{
+    my $sites;
+
+    if (-f $SITES_CONFIG) {
+        $sites = LoadFile($SITES_CONFIG);
+        $sites->{sites_enable} //= 'no';
+
+        return $sites if $sites->{sites_enable} eq 'no';
+
+        if (! (-d $SITES_DIR && -l "$SITES_DIR/current")) {
+            warning("found $SITES_CONFIG config file with sites enabled but no $SITES_DIR/current symlink; " .
+                    "will disable multi-site setting");
+            $sites->{sites_enable} = 'no';
+            $sites->{sites} = {};
+        }
+    } else {
+        $sites->{sites_enable} = 'no';
+    }
+
+
+    return $sites;
+}
+
 sub process {
     my %options = @_;
     my $config = {};
@@ -444,16 +468,7 @@ sub process {
     info("Building $count configuration files with $visible_jobs concurrent jobs");
     progress("total $count");
 
-    if (-f $SITES_CONFIG) {
-        if (-d $SITES_DIR && -l "$SITES_DIR/current") {
-            $sites = LoadFile($SITES_CONFIG);
-        } else {
-            warning("found $SITES_CONFIG config file but no $SITES_DIR/current symlink; " .
-                    "will not load the config");
-        }
-    }
-
-    $sites->{sites_enable} //= 'no';
+    $sites = get_sites();
 
     if ($sites->{sites_enable} eq 'yes') {
         info("Loading in multi-site mode");
