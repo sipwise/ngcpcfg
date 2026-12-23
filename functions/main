@@ -85,7 +85,7 @@ main_action() {
     apply|build|post-build|services|push)
       header_footer=true
       output_log="${NGCPCFG_OUTPUT_LOG:-/var/log/ngcp/ngcpcfg-output.log}"
-      if ! { touch "${output_log}" && chmod 0600 "${output_log}"; } 2>/dev/null; then
+      if ! { touch "${output_log}" && chown root:adm "${output_log}" && chmod 0640 "${output_log}"; } 2>/dev/null; then
         output_log=/dev/null
       fi
       ;;

@@ -254,7 +254,7 @@ def test_build_compact(ngcpcfgcli_tty):
         content = file.read()
     assert re.search(r"Generating .+/etc/fake.txt: OK", content)
     assert "ngcpcfg-progress" not in content
-    assert oct(os.stat(log).st_mode & 0o777) == "0o600"
+    assert oct(os.stat(log).st_mode & 0o777) == "0o640"
 
 
 @pytest.mark.mt_67007
